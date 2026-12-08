@@ -17,6 +17,25 @@ class BlockUtils {
 
 	const BLOCK_UNIQUE_CLASSNAME_PREFIX = 'wpbbe-';
 
+	/**
+	 * Stands for the selector of the block wrapper
+	 */
+	const WRAPPER_SELECTOR = '{{WRAPPER}}';
+
+	/**
+	 * The devices that have a breakpoint of their own (Desktop is the one above them): device => its key in `style`
+	 * and in the responsive attributes. Same pairs as VIEWPORT_STATES in the constants.js of the editor.
+	 */
+	const VIEWPORT_STATES = array(
+		'tablet' => '@tablet',
+		'mobile' => '@mobile',
+	);
+
+	/**
+	 * The name of the Mobile breakpoint used in responsive settings. We need it  sometimes to
+	 * update wp core block settings (e.g., overlay menu breakpoint).
+	 */
+	const BREAKPOINT_MOBILE = 'mobile';
 
 	/**
 	 * Generates a unique class name for a block based on its attributes.
@@ -24,7 +43,7 @@ class BlockUtils {
 	 * @param array $block The $block->parsed_block, full block, including name and attributes.
 	 * @return string A unique class name for the block.
 	 */
-	static function create_unique_class_id( array $block = [] ): string {
+	static function create_unique_class_id( array $block = array() ): string {
 		if ( ! empty( $block ) ) {
 			return self::BLOCK_UNIQUE_CLASSNAME_PREFIX . substr( md5( serialize( $block ) ), 0, 8 );
 		}
@@ -38,12 +57,12 @@ class BlockUtils {
 	 * @param array  $block         The $block->parsed_block, full block, including name and attributes.
 	 * @return string A unique class name for the block.
 	 */
-	static function get_unique_class_id( $block_content, array $block = [] ): string {
+	static function get_unique_class_id( $block_content, array $block = array() ): string {
 		$prefix = self::BLOCK_UNIQUE_CLASSNAME_PREFIX;
 
 		$tags = new WP_HTML_Tag_Processor( $block_content );
 		if ( $tags->next_tag() ) {
-			foreach ( ($tags->class_list() ?? array()) as $class_name ) {
+			foreach ( ( $tags->class_list() ?? array() ) as $class_name ) {
 				$prefix_fine = $prefix === substr( $class_name, 0, strlen( $prefix ) );
 				$sufix_fine  = preg_match( '/^[a-z0-9]+$/i', substr( $class_name, strlen( $prefix ) ) );
 				if ( $prefix_fine && $sufix_fine ) {
@@ -188,6 +207,11 @@ class BlockUtils {
 	 * @return void
 	 */
 	static function add_style_for_media_query( $media_query, $selector, $css_rules ) {
+
+		if ( empty( $css_rules ) ) {
+			return;
+		}
+
 		return self::add_styles_from_css_rules(
 			array(
 				array(
@@ -201,6 +225,159 @@ class BlockUtils {
 				),
 			)
 		);
+	}
+
+	/**
+	 * Retrieves the block breakpoints, including any custom breakpoints defined in the block attributes.
+	 *
+	 * @param array $attributes The block attributes.
+	 * @return array The breakpoints array.
+	 */
+	static function get_block_breakpoints( $attributes ) {
+		$breakpoints = wp_get_global_settings( array( 'viewport' ) );
+
+		// Check if custom breakpoints are defined in the attributes.
+		if ( ( $attributes['wpbbeCustomBreakpoint'] ?? array() ) ) {
+			foreach ( $attributes['wpbbeCustomBreakpoint'] as $key => $value ) {
+				// Use custom breakpoint if provided, otherwise fallback to existing breakpoint.
+				$breakpoints[ $key ] = $value ? $value : $breakpoints[ $key ];
+			}
+		}
+
+		return $breakpoints;
+	}
+
+	/**
+	 * Adds responsive CSS styles to stylesheet for different breakpoints (desktop, tablet, mobile).
+	 * We increase the specificity of the selectors for tablet and mobile breakpoints as otherwise css optimizators
+	 * might change order and override the intended styles.
+	 *
+	 * @param string   $selector The CSS selector to which the declarations will apply.
+	 * @param array    $attributes The full block attributes object.
+	 * @param array    $attributesGroup The block attributesGroup group to be passed to the CSS rules builder.
+	 * @param callable $css_rules_builder Callable that accept part of the block attributes (section related to this feature)
+	 *                  and returns CSS rules  as an associative array of property => value pairs.
+	 * @param bool     $use_desktop_media_query Create separate media query for desktop (width > tablet). Desktop css rules
+	 *                 are applied to tablet and mobile breakpoints only when tablet and mobile settings are not provided.
+	 *                 The purpose is to  and to be able to ignore desktop-specific styles in other breakpoints.
+	 * @return void
+	 */
+	static function add_responsive_styles(
+		$selector,
+		$attributes,
+		$attributesGroup,
+		$css_rules_builder,
+		$use_desktop_media_query = false
+	) {
+		// early return if no attributes are provided
+		if ( empty( $attributesGroup ) ) {
+			return;
+		}
+
+		$breakpoints = self::get_block_breakpoints( $attributes );
+
+		// Check if custom breakpoints are defined in the attributes.
+		if ( ( $attributes['wpbbeCustomBreakpoint'] ?? array() ) ) {
+			foreach ( $attributes['wpbbeCustomBreakpoint'] as $key => $value ) {
+				// Use custom breakpoint if provided, otherwise fallback to existing breakpoint.
+				$breakpoints[ $key ] = $value ? $value : $breakpoints[ $key ];
+			}
+		}
+
+		/** @disregard P1119  (mute false positive intelephense warning) */
+		$media_queries = \WP_Theme_JSON::get_viewport_media_queries(
+			$breakpoints,
+			array( 'include_desktop' => true )
+		);
+
+		$desktop_settings = $attributesGroup;
+		unset( $desktop_settings['@tablet'], $desktop_settings['@mobile'] );
+
+		if ( $use_desktop_media_query ) {
+			$tablet_settings = $attributesGroup['@tablet'] ?? $desktop_settings;
+			$mobile_settings = $attributesGroup['@mobile'] ?? $desktop_settings;
+			// desktop
+			if ( ! empty( $desktop_settings ) && ( $media_queries['@desktop'] ?? false ) ) {
+				self::add_style_for_media_query(
+					$media_queries['@desktop'],
+					$selector,
+					$css_rules_builder( $desktop_settings )
+				);
+			}
+		} else {
+			$tablet_settings = $attributesGroup['@tablet'] ?? array();
+			$mobile_settings = $attributesGroup['@mobile'] ?? array();
+
+			// desktop
+			if ( ! empty( $desktop_settings ) && ( $media_queries['@desktop'] ?? false ) ) {
+				self::add_styles_from_css_rules(
+					array(
+						array(
+							'selector'     => $selector,
+							'declarations' => $css_rules_builder( $desktop_settings ),
+						),
+					)
+				);
+			}
+		}
+
+		// tablet
+		if ( ! empty( $tablet_settings ) && ( $media_queries['@tablet'] ?? false ) ) {
+			self::add_style_for_media_query(
+				$media_queries['@tablet'],
+				'body ' . $selector,
+				$css_rules_builder( $tablet_settings )
+			);
+		}
+
+		// mobile
+		if ( ! empty( $mobile_settings ) && ( $media_queries['@mobile'] ?? false ) ) {
+			self::add_style_for_media_query(
+				$media_queries['@mobile'],
+				'html body ' . $selector,
+				$css_rules_builder( $mobile_settings )
+			);
+		}
+	}
+
+	/**
+	 * Creates a CSS rules builder for add_responsive_styles(): a callable that turns the "attribute key => value"
+	 * pairs it gets into CSS declarations, by a settings schema.
+	 *
+	 * @param array $options Settings schema of one selector: attribute key => array( 'var', 'type', 'attr', ... ).
+	 *
+	 * @return callable Callable( array $attributes ): array, CSS property => value pairs.
+	 */
+	public static function create_css_rules_builder( array $options ) {
+		return static function ( array $attributes ) use ( $options ) {
+			return self::generate_css_variables( $options, self::normalize_attributes_for_css( $options, $attributes ) );
+		};
+	}
+
+	/**
+	 * Adds the responsive styles of the options described by a settings table
+	 *
+	 * @param array  $settings      Selector => options.
+	 * @param string $root_selector The selector of the block wrapper.
+	 * @param array  $attributes    The block attributes.
+	 *
+	 * @return void
+	 */
+	public static function add_responsive_styles_by_settings( array $settings, $root_selector, array $attributes ) {
+		foreach ( self::VIEWPORT_STATES as $breakpoint ) {
+			if ( empty( $attributes[ $breakpoint ] ) || ! is_array( $attributes[ $breakpoint ] ) ) {
+				unset( $attributes[ $breakpoint ] );
+			}
+		}
+
+		foreach ( $settings as $selector => $options ) {
+			self::add_responsive_styles(
+				str_replace( self::WRAPPER_SELECTOR, $root_selector, $selector ),
+				$attributes,
+				$attributes,
+				self::create_css_rules_builder( $options )
+			);
+		}
 	}
 
 	/**
@@ -265,24 +442,25 @@ class BlockUtils {
 	 *
 	 * @param array $settings The settings to generate CSS variables for.
 	 * @param array $attributes The block attributes.
-	 * @param array $pefix Prefix for variable name
+	 * @param array $prefix     Prefix for variable name.
 	 *
 	 * @return array An associative array of CSS variable definitions.
 	 */
-	static function generate_css_variables( $settings, $attributes, $prefix ='') {
+	static function generate_css_variables( $settings, $attributes, $prefix = '' ) {
 		$vars = array();
 
-		foreach ( $settings as $key => $suffix ) {
+		foreach ( $settings as $key => $config ) {
 			// Simple direct mapping
-			if ( is_string( $suffix ) ) {
+			if ( is_string( $config ) ) {
 				if ( isset( $attributes[ $key ] ) && $attributes[ $key ] !== '' ) {
-					$vars[ $prefix . $suffix ] = $attributes[ $key ];
+					$vars[ $prefix . $config ] = $attributes[ $key ];
 				}
 				continue;
 			}
 			// Mapping with 'var' key
-			if ( isset( $suffix['var'] ) && isset( $attributes[ $key ] ) ) {
-				$vars[ $prefix . $suffix['var'] ] = $attributes[ $key ];
+			if ( isset( $config['var'] ) && isset( $attributes[ $key ] ) ) {
+				$important                        = ! empty( $config['important'] ) ? ' !important' : '';
+				$vars[ $prefix . $config['var'] ] = $attributes[ $key ] . $important;
 			}
 		}
 		return $vars;
@@ -344,7 +522,7 @@ class BlockUtils {
 					// Mutates border array in place
 					ColorUtils::patch_border_colors( $attributes, $key );
 
-					$border = $attributes[ $key ];
+					$border         = $attributes[ $key ];
 					$result[ $key ] = $border;
 
 					foreach ( $border as $border_key => $border_value ) {
@@ -364,12 +542,13 @@ class BlockUtils {
 
 	/**
 	 * Retrieve a nested attribute value using dot notation.
+	 *
 	 * @param array  $attributes
 	 * @param string $path
 	 *
 	 * @return array|mixed|null
 	 */
-	 private static function get_attr_by_path( array $attributes, string $path ) {
+	private static function get_attr_by_path( array $attributes, string $path ) {
 		$parts = explode( '.', $path );
 		$value = $attributes;
 
@@ -403,12 +582,11 @@ class BlockUtils {
 	 */
 	public static function camel_case_to_kebab_case( string $string ): string {
 		// Replace non-alphanumeric characters with -
-    	$string = preg_replace('/[^a-z0-9]+/i', '-', $string);
+		$string = preg_replace( '/[^a-z0-9]+/i', '-', $string );
 
 		// Replace camelCase transitions
-		$string = preg_replace('/([a-z\d])([A-Z])/', '$1-$2', $string);
+		$string = preg_replace( '/([a-z\d])([A-Z])/', '$1-$2', $string );
 
-		return strtolower(trim($string, '-'));
+		return strtolower( trim( $string, '-' ) );
 	}
-
 }

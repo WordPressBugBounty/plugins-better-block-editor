@@ -8,9 +8,7 @@
 namespace BetterBlockEditor\Modules\InlineSVG;
 
 use BetterBlockEditor\Core\BlockUtils;
-use BetterBlockEditor\Core\ColorUtils;
 use BetterBlockEditor\Modules\StyleEngine\Module as StyleEngineModule;
-use WP_Block_Supports;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -78,157 +76,21 @@ class InlineSVGRenderer {
 		//add styles for inner element.
 		StyleEngineModule::get_styles( $inner_style, $options );
 
-		// prepare custom styles.
-		$style = $this->collect_style_metadata( $attributes );
-
-		$options['definitions_metadata'] = array(
-			'color'      => array(
-				'svgBackgroundColor' => array(
-					'property_keys' => array( 'default' => 'background-color' ),
-					'path'          => array(
-						'color',
-						'backgroundColor',
+		// Alignment is not responsive.
+		$alignment = $attributes['alignment'] ?? '';
+		if ( ! empty( $alignment ) ) {
+			BlockUtils::add_styles_from_css_rules(
+				array(
+					array(
+						'selector'     => ".{$class_id}",
+						'declarations' => array( '--svg-alignment' => $alignment ),
 					),
-					'css_vars'      => array( 'color' => '--wp--preset--color--$slug' ),
-				),
-
-				'svgBorderColor'     => array(
-					'property_keys' => array( 'default' => 'border-color' ),
-					'path'          => array(
-						'color',
-						'borderColor',
-					),
-					'classnames'    => array(
-						'has-border-color' => true,
-					),
-					'css_vars'      => array( 'color' => '--wp--preset--color--$slug' ),
-				),
-			),
-			'dimensions' => array(
-				'width' => array(
-					'property_keys' => array(
-						'default' => '--svg-width',
-					),
-					'path'          => array( 'dimensions', 'imageWidth' ),
-				),
-			),
-			'position'   => array(
-				'height' => array(
-					'property_keys' => array(
-						'default' => '--svg-alignment',
-					),
-					'path'          => array( 'position', 'alignment' ),
-				),
-			),
-		);
-
-		$styles = StyleEngineModule::get_styles( $style, $options );
-		if ( ! empty( $styles['classnames'] ) ) {
-			$wrapper_classes[] = $styles['classnames'];
+				)
+			);
 		}
 
-		$options['selector']             = ".{$class_id} svg";
-		$options['definitions_metadata'] = array(
-			'color' => array(
-				'svgColor'       => array(
-					'property_keys' => array( 'default' => 'color' ),
-					'path'          => array(
-						'color',
-						'color',
-					),
-					'css_vars'      => array( 'color' => '--wp--preset--color--$slug' ),
-				),
-				'svgColorStroke' => array(
-					'property_keys' => array( 'default' => 'stroke' ),
-					'path'          => array(
-						'color',
-						'color',
-					),
-					'css_vars'      => array( 'color' => '--wp--preset--color--$slug' ),
-				),
-				'svgFillColor'   => array(
-					'property_keys' => array( 'default' => 'fill' ),
-					'path'          => array(
-						'color',
-						'fillColor',
-					),
-					'css_vars'      => array( 'fill' => '--wp--preset--color--$slug' ),
-				),
-			),
-		);
-
-		StyleEngineModule::get_styles( $style, $options );
-
-		$options['selector']             = ".{$class_id}:not(.nsDisabled) .svg-wrapper:hover";
-		$options['definitions_metadata'] = array(
-			'color' => array(
-				'svgHoverBackgroundColor' => array(
-					'property_keys' => array( 'default' => 'background-color' ),
-					'path'          => array(
-						'color',
-						'hoverBackgroundColor',
-					),
-					'css_vars'      => array( 'color' => '--wp--preset--color--$slug' ),
-				),
-				'svgHoverBorderColor'     => array(
-					'property_keys' => array( 'default' => 'border-color' ),
-					'path'          => array(
-						'color',
-						'hoverBorderColor',
-					),
-					'classnames'    => array(
-						'has-border-color' => true,
-					),
-					'css_vars'      => array( 'color' => '--wp--preset--color--$slug' ),
-				),
-			),
-		);
-
-		$styles = StyleEngineModule::get_styles( $style, $options );
-		if ( ! empty( $styles['classnames'] ) ) {
-			$wrapper_classes[] = $styles['classnames'];
-		}
-
-		$options['selector']             = ".{$class_id}:not(.nsDisabled) .svg-wrapper:hover svg";
-		$options['definitions_metadata'] = array(
-			'color' => array(
-				'svgHoverColor'       => array(
-					'property_keys' => array( 'default' => 'color' ),
-					'path'          => array( 'color', 'hoverColor' ),
-					'css_vars'      => array( 'color' => '--wp--preset--color--$slug' ),
-				),
-				'svgHoverStrokeColor' => array(
-					'property_keys' => array( 'default' => 'stroke' ),
-					'path'          => array( 'color', 'hoverColor' ),
-					'css_vars'      => array( 'color' => '--wp--preset--color--$slug' ),
-				),
-				'svgHoverFillColor'   => array(
-					'property_keys' => array( 'default' => 'fill' ),
-					'path'          => array(
-						'color',
-						'hoverFillColor',
-					),
-					'css_vars'      => array( 'fill' => '--wp--preset--color--$slug' ),
-				),
-			),
-		);
-
-		StyleEngineModule::get_styles( $style, $options );
-
-		$options['selector']             = ".{$class_id}";
-		$options['definitions_metadata'] = array(
-			'position' => array(
-				'height' => array(
-					'property_keys' => array(
-						'default' => '--svg-alignment',
-					),
-					'path'          => array( 'position', 'alignment' ),
-				),
-			),
-		);
-
-		StyleEngineModule::get_styles( $style, $options );
-
+		BlockUtils::add_responsive_styles_by_settings( Module::CSS_VAR_SETTINGS, ".{$class_id}", $attributes );
+		$wrapper_classes = array_merge( $wrapper_classes, $this->get_responsive_classnames( $attributes ) );
 
 		$extra_attr = '';
 
@@ -309,43 +171,32 @@ class InlineSVGRenderer {
 		return $svg;
 	}
 
-
 	/**
-	 * Collects style metadata from the attributes.
+	 * Wrapper classes the responsive options need: those of every option that has a value at any breakpoint.
 	 *
-	 * @param array $attributes The block attributes.
+	 * @param array $attributes The block attributes, the overrides of the breakpoints are in '@tablet' / '@mobile'.
 	 *
-	 * @return array The collected style metadata.
+	 * @return string[]
 	 */
-	private function collect_style_metadata( array $attributes ) {
-		$style  = array();
-		$colors = array(
-			'color',
-			'backgroundColor',
-			'fillColor',
-			'borderColor',
-			'hoverColor',
-			'hoverFillColor',
-			'hoverBackgroundColor',
-			'hoverBorderColor',
-		);
-		foreach ( $colors as $color ) {
-			if ( array_key_exists( $color, $attributes ) ) {
-				$style['color'][ $color ] = ColorUtils::color_attribute_to_css( $attributes[ $color ] );
+	private function get_responsive_classnames( array $attributes ) {
+		$classnames = array();
+
+		foreach ( Module::CSS_VAR_SETTINGS as $options ) {
+			foreach ( $options as $key => $option ) {
+				if ( empty( $option['classnames'] ) ) {
+					continue;
+				}
+
+				$attribute = $option['attr'] ?? $key;
+				foreach ( array( $attributes, $attributes['@tablet'] ?? array(), $attributes['@mobile'] ?? array() ) as $values ) {
+					if ( ! empty( $values[ $attribute ] ) && is_string( $values[ $attribute ] ) ) {
+						$classnames = array_merge( $classnames, $option['classnames'] );
+						break;
+					}
+				}
 			}
 		}
 
-		$dimensions = array( 'imageWidth' );
-		foreach ( $dimensions as $dimension ) {
-			if ( array_key_exists( $dimension, $attributes ) ) {
-				$style['dimensions'][ $dimension ] = $attributes[ $dimension ];
-			}
-		}
-
-		$alignment = $attributes['alignment'] ?? '';
-		if ( ! empty( $alignment ) ) {
-			$style['position']['alignment'] = $alignment;
-		}
-		return $style;
+		return array_unique( $classnames );
 	}
 }

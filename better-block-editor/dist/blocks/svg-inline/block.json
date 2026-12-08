@@ -80,10 +80,17 @@
     },
     "linkTarget": {
       "type": "string"
+    },
+    "@tablet": {
+      "type": "object"
+    },
+    "@mobile": {
+      "type": "object"
     }
   },
   "selectors": {
     "border": ".wp-block-wpbbe-svg-inline > .svg-wrapper",
+    "shadow": ".wp-block-wpbbe-svg-inline > .svg-wrapper",
     "spacing": {
       "margin": ".wp-block-wpbbe-svg-inline > .svg-wrapper",
       "padding": ".wp-block-wpbbe-svg-inline > .svg-wrapper"

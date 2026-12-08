@@ -112,8 +112,11 @@ class Settings {
 		);
 
 		$translations = array(
-			'remove_breakpoint_confirm_message' => esc_js( __( 'Do you want to remove this breakpoint?', 'better-block-editor' ) ),
-			'remove_breakpoint_button_title'    => esc_js( __( 'Remove breakpoint', 'better-block-editor' ) ),
+			'mobile'                                     => esc_js( __( 'Mobile', 'better-block-editor' ) ),
+			'tablet'                                     => esc_js( __( 'Tablet', 'better-block-editor' ) ),
+			'remove_breakpoint_confirm_message'          => esc_js( __( 'Do you want to remove this breakpoint?', 'better-block-editor' ) ),
+			'breakpoints_comparision_validation_message' => esc_js( __( 'Mobile breakpoint must be smaller than tablet breakpoint.', 'better-block-editor' ) ),
+			'remove_breakpoint_button_title'             => esc_js( __( 'Remove breakpoint', 'better-block-editor' ) ),
 		);
 
 		$inline_script = 'const WPBBE_RESPONSIVE_BREAKPOINT_SETTINGS = ' . wp_json_encode(
@@ -121,6 +124,7 @@ class Settings {
 				'ALLOWED_SIZE_UNITS' => self::$allowed_breakpoint_units,
 				'WP_OPTION_NAME'     => self::build_user_defined_breakpoints_option_name(),
 				'I18N_TRANSLATIONS'  => $translations,
+				'IS_WPBBE_PRO'       => defined( 'BBE_PRO_KIT_PLUGIN_ID' ),
 			)
 		) . ';';
 
@@ -282,6 +286,7 @@ class Settings {
 		// if data is not valid
 		// in new breakpoints - just ignore
 		// in current breakpoints (from DB) - use old values
+
 		foreach ( $options as $key => $data ) {
 			$sanitized           = $data;
 			$sanitized['name']   = (string) $data['name'];
@@ -291,6 +296,8 @@ class Settings {
 			$options[ $key ] = $sanitized;
 
 			if ( ! in_array( $sanitized['unit'], self::$allowed_breakpoint_units )
+				// only allow mobile and tablet breakpoints for free version
+				|| ( ! defined( 'BBE_PRO_KIT_PLUGIN_ID' ) && ! in_array( $key, array( 'mobile', 'tablet' ) ) )
 				|| empty( $sanitized['name'] ) || strlen( $sanitized['name'] ) > 20
 				|| empty( $sanitized['value'] ) || $sanitized['value'] < 0 || $sanitized['value'] > 9999
 			) {
@@ -299,8 +306,16 @@ class Settings {
 				} else {
 					unset( $options[ $key ] );
 				}
-				continue;
 			}
+		}
+
+		// if mobile > tablet reset both to valid values
+		if ( isset( $options['mobile'], $options['tablet'] ) ) {
+			$mobile_px = intval( $options['mobile']['value'], 10 ) * ( $options['mobile']['unit'] === 'px' ? 1 : 16 );
+			$tablet_px = intval( $options['tablet']['value'], 10 ) * ( $options['tablet']['unit'] === 'px' ? 1 : 16 );
+			if ( $mobile_px >= $tablet_px ) {
+				$options['mobile'] = $current_breakpoints['mobile'];
+				$options['tablet'] = $current_breakpoints['tablet'];}
 		}
 
 		// removed breakpoints have to be marked as inactive
@@ -455,10 +470,10 @@ class Settings {
 	/**
 	 * Builds the option name used in options API to store the state of a module.
 	 *
-	 * @param string $module_identifier
+	 * @param string $module_identifier Identifier of the module.
 	 * @return string
 	 */
-	private static function build_module_enabled_option_name( $module_identifier ) {
+	public static function build_module_enabled_option_name( $module_identifier ) {
 		return WPBBE_PLUGIN_ID . '__module__' . $module_identifier . '__enabled';
 	}
 

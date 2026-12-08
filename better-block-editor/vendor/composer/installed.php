@@ -1,9 +1,9 @@
 <?php return array(
     'root' => array(
         'name' => 'dream-theme/better-block-editor',
-        'pretty_version' => 'v1.8.2',
-        'version' => '1.8.2.0',
-        'reference' => '5f4d36caed0e71a3c3f1ccffb7365f302cd8772e',
+        'pretty_version' => 'v2.0.0',
+        'version' => '2.0.0.0',
+        'reference' => '7a42cae91003f8a63cfebdb525f3a17b27334a22',
         'type' => 'project',
         'install_path' => __DIR__ . '/../../',
         'aliases' => array(),
@@ -20,9 +20,9 @@
             'dev_requirement' => true,
         ),
         'dream-theme/better-block-editor' => array(
-            'pretty_version' => 'v1.8.2',
-            'version' => '1.8.2.0',
-            'reference' => '5f4d36caed0e71a3c3f1ccffb7365f302cd8772e',
+            'pretty_version' => 'v2.0.0',
+            'version' => '2.0.0.0',
+            'reference' => '7a42cae91003f8a63cfebdb525f3a17b27334a22',
             'type' => 'project',
             'install_path' => __DIR__ . '/../../',
             'aliases' => array(),

@@ -1,10 +1,10 @@
 === Better Block Editor (BBE) ===
 Contributors:      dreamtheme
 Tags:              responsive, block-editor, templates, animation, page-builder, gutenberg
-Requires at least: 7.1
-Tested up to:      7.1
+Requires at least: 7.2
+Tested up to:      7.2
 Requires PHP:      7.4
-Stable tag:        1.8.2
+Stable tag:        2.0.0
 License:           GPLv2 or later
 License URI:       https://www.gnu.org/licenses/gpl-2.0.html
 Better Block Editor (BBE) — responsive layout controls, on-scroll animations, and pre-made site templates for Block Editor.
@@ -68,6 +68,13 @@ Better Block Editor is distributed under the GPLv2 or later. You are free to use
 * Official website — [https://wpbbe.io/](https://wpbbe.io/)
 * User Guide — [https://docs.wpbbe.io/](https://docs.wpbbe.io/)
 == Changelog ==
+= 2.0.0 (08-12-2026) =
+1. Removed the Responsive Settings panel from all blocks and moved the relevant settings to the corresponding panels in each block.
+2. Introduced automatic migration of BBE responsive settings to their equivalents in WordPress core.
+3. Added the ability to change the mobile and tablet breakpoints on the Breakpoints tab under Settings > Better Block Editor.
+4. Added the ability to override the mobile and tablet breakpoints independently for each block.
+5. Fixed bugs related to responsive settings.
+6. BBE Responsive Visibility remains available for all blocks so you can customise their visibility breakpoints.
 = 1.8.2 (11-11-2026) =
 1. Security update.
 = 1.8.1 (20-08-2026) =

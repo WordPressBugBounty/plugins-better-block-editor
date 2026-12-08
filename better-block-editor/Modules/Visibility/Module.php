@@ -12,8 +12,8 @@ namespace BetterBlockEditor\Modules\Visibility;
 use BetterBlockEditor\Base\ManagableModuleInterface;
 use BetterBlockEditor\Base\ModuleBase;
 use BetterBlockEditor\Core\BlockUtils;
-use BetterBlockEditor\Core\CssMediaBreakpoints;
 use BetterBlockEditor\Plugin;
+use WP_Theme_JSON;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -25,7 +25,9 @@ class Module extends ModuleBase implements ManagableModuleInterface {
 
 	const SETTINGS_ORDER = 990;
 
-	const ATTRIBUTES = 'wpbbeVisibility';
+	const ATTRIBUTES = 'wpbbeResponsiveVisibility';
+
+	const DEVICE_DESKTOP = 'desktop';
 
 	public function process_assets(): void {
 		parent::process_assets();
@@ -75,60 +77,83 @@ class Module extends ModuleBase implements ManagableModuleInterface {
 			return $block_content;
 		}
 
-		list( $visibility, $breakpoint ) = $this->get_visibility_settings( $attributes );
+		$hidden_devices = self::get_hidden_devices( $attributes );
 
-		// always visible (normal state, visibility is not applied)
-		if ( $visibility === 'visible' && $breakpoint === CssMediaBreakpoints::BREAKPOINT_NAME_OFF ) {
+		// Visible on all the devices: nothing to apply.
+		if ( empty( $hidden_devices ) ) {
 			return $block_content;
 		}
 
 		$class_id = BlockUtils::get_unique_class_id( $block_content, $block );
-		$block_content  = BlockUtils::append_classes( $block_content, $class_id );
 
-		$this->add_styles( $attributes, $class_id );
+		// The class is needed only if there is a rule for it.
+		if ( $this->add_styles( $attributes, $hidden_devices, $class_id ) ) {
+			$block_content = BlockUtils::append_classes( $block_content, $class_id );
+		}
 
 		return $block_content;
 	}
 
 	/**
-	 * Helper to get visibility settings from block attributes
+	 * The devices the block is hidden on. Desktop is the base: Tablet and Mobile override it each on its own (as the
+	 * native responsive styles do), and a device with no visibility of its own takes the one of Desktop.
 	 *
-	 * @return array [ visibility, breakpoint, breakpointCustomValue ]
+	 * @param array $attributes The block attributes.
+	 *
+	 * @return string[] Device names: 'desktop', 'tablet', 'mobile'.
 	 */
-	private function get_visibility_settings( $attributes ): array {
-		return
-			array(
-				$attributes[ self::ATTRIBUTES ]['visibility'] ?? 'visible', // default to visible if not set
-				$attributes[ self::ATTRIBUTES ]['breakpoint'] ?? null,
-				$attributes[ self::ATTRIBUTES ]['breakpointCustomValue'] ?? null,
-			);
-	}
-
-	private function add_styles( $attributes, $class_id ): void {
-		list( $visibility, $breakpoint, $breakpoint_value ) = $this->get_visibility_settings( $attributes );
-
-		$switch_width = CssMediaBreakpoints::getSwitchWidth( $breakpoint, $breakpoint_value );
-
-		if ( null === $switch_width ) {
-			if ( $visibility === 'hidden' ) {
-				// if block is always hidden
-				BlockUtils::add_styles_from_css_rules(
-					array(
-						array(
-							'selector'     => ".{$class_id}.{$class_id}",
-							'declarations' => array( 'display' => 'none !important' ),
-						),
-					)
-				);
-			}
-			return;
+	private static function get_hidden_devices( array $attributes ): array {
+		$value = $attributes[ self::ATTRIBUTES ] ?? null;
+		if ( ! is_array( $value ) ) {
+			return array();
 		}
 
-		BlockUtils::add_style_for_media_query(
-			"@media screen and (width ".($visibility === 'visible' ? '<=' : '>=')." {$switch_width})",
-			".{$class_id}.{$class_id}",
-			array( 'display' => 'none !important' )
+		$desktop_hidden = 'hidden' === ( $value['visibility'] ?? null );
+		$hidden         = $desktop_hidden ? array( self::DEVICE_DESKTOP ) : array();
+
+		foreach ( BlockUtils::VIEWPORT_STATES as $device => $key ) {
+			$own = is_array( $value[ $key ] ?? null ) ? ( $value[ $key ]['visibility'] ?? null ) : null;
+
+			if ( 'hidden' === $own || ( 'visible' !== $own && $desktop_hidden ) ) {
+				$hidden[] = $device;
+			}
+		}
+
+		return $hidden;
+	}
+
+	/**
+	 * Hides the block on the devices, at the breakpoints of the block (the site's, or its custom ones).
+	 *
+	 * @param array    $attributes     The block attributes.
+	 * @param string[] $hidden_devices The devices to hide the block on.
+	 * @param string   $class_id       Unique class of the block.
+	 *
+	 * @return bool Whether there is a rule that hides the block (a device may have no range).
+	 */
+	private function add_styles( $attributes, $hidden_devices, $class_id ): bool {
+		$media_queries = WP_Theme_JSON::get_viewport_media_queries(
+			BlockUtils::get_block_breakpoints( $attributes ),
+			array( 'include_desktop' => true )
 		);
+
+		$has_rules = false;
+
+		foreach ( $hidden_devices as $device ) {
+			$media_query = $media_queries[ '@' . $device ] ?? null;
+			if ( ! $media_query ) {
+				continue;
+			}
+
+			BlockUtils::add_style_for_media_query(
+				$media_query,
+				".{$class_id}.{$class_id}",
+				array( 'display' => 'none !important' )
+			);
+			$has_rules = true;
+		}
+
+		return $has_rules;
 	}
 
 	public static function get_title() {
